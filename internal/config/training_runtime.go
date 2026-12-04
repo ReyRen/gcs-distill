@@ -44,7 +44,8 @@ func (r TrainingRuntime) AllowsWorker(name string) bool {
 func (r TrainingRuntime) Supports(arch, device string) bool {
 	arch, device = strings.ToLower(arch), strings.ToLower(device)
 	if r.Accelerator == AcceleratorAscend {
-		return (arch == "arm64" || arch == "aarch64") && strings.Contains(device, "910b")
+		return (arch == "arm64" || arch == "aarch64") &&
+			(strings.Contains(device, "910b") || strings.Contains(device, "910c") || strings.Contains(device, "910_93"))
 	}
 	return (arch == "amd64" || arch == "x86_64") && strings.Contains(device, "nvidia")
 }

@@ -53,6 +53,20 @@ func TestAscendCatalogPreservesNoncontiguousPhysicalIDs(t *testing.T) {
 	}
 }
 
+func TestAscend910CCatalogRecognizesA3And910CNames(t *testing.T) {
+	now := time.Now()
+	for _, name := range []string{"910C", "Ascend 910C", "Ascend 910_9391"} {
+		nodes := []AvailableNode{{Name: "arm910c", Available: true, WorkersXPUName: name, WorkersXPUCount: 1, EnableXPUIndices: []int{0}, NodeState: "ready", NodeAvailability: "active", NodeArchitecture: "aarch64"}}
+		idle := gcsclient.DeviceResource{Index: 0, Name: name, HardwareEnabled: resourcePointer(true), SoftwareEnabled: resourcePointer(true), MemoryTotalMiB: resourcePointer(uint64(65536)), ProcessCount: resourcePointer(0)}
+		inventory := &gcsclient.ResourceInventory{Nodes: []gcsclient.NodeResources{{Name: "arm910c", ObservedAt: &now, Devices: []gcsclient.DeviceResource{idle}}}}
+		executor := config.ExecutorConfig{Training: config.TrainingRuntime{Accelerator: config.AcceleratorAscend, Workers: []string{"arm910c"}}}
+		enrichResourceNodes(nodes, inventory, executor, now)
+		if !nodes[0].TrainingSupported || len(nodes[0].Devices) != 1 || !nodes[0].Devices[0].Selectable {
+			t.Fatalf("expected 910C chip %q to be training_supported & selectable, got %+v", name, nodes[0])
+		}
+	}
+}
+
 func TestARMDeploymentWithNoTrainingWorkersOnlyAcceptsDataJobs(t *testing.T) {
 	resources := NewResourceService(nil, config.ExecutorConfig{
 		Training: config.TrainingRuntime{Accelerator: config.AcceleratorAscend},

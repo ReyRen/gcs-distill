@@ -7,12 +7,16 @@ from pathlib import Path
 
 p = argparse.ArgumentParser()
 p.add_argument('--bundle', required=True, type=Path)
-p.add_argument('--data-only', action='store_true')
+role_group = p.add_mutually_exclusive_group()
+role_group.add_argument('--data-only', action='store_true', help='only load the CPU data distillation image')
+role_group.add_argument('--trainer-only', action='store_true', help='only load the NPU/GPU student trainer image')
 a = p.parse_args()
 root = a.bundle.resolve()
 manifest = json.loads((root / 'manifest.json').read_text())
 for item in manifest['images']:
     if a.data_only and item['role'] != 'data':
+        continue
+    if a.trainer_only and item['role'] != 'trainer':
         continue
     path = (root / item['archive']).resolve()
     if root not in path.parents:

@@ -29,7 +29,18 @@ if a.container_network:
         raise RuntimeError('worker overlay network must allow containers to attach')
 if a.arch == 'arm64':
     data = 'gcs/distill-data:2.0.0-aeb8ca3-arm64'
-    trainer = 'gcs/distill-trainer:0.9.3-cann8-torch2.2-vl-arm64'
+    trainer = 'gcs/distill-trainer:0.9.3-cann9.1.1-torch2.10.0-hdk26.1.1-910c-vl-arm64'
+    manifest_path = Path(__file__).resolve().parent.parent / 'manifest.json'
+    if manifest_path.is_file():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+            for item in manifest.get('images', []):
+                if item.get('role') == 'data' and item.get('tag'):
+                    data = item['tag']
+                elif item.get('role') == 'trainer' and item.get('tag'):
+                    trainer = item['tag']
+        except Exception:
+            pass
 else:
     data = 'gcs/distill-data:2.0.0-aeb8ca3-x86_64'
     trainer = 'gcs/distill-trainer:0.9.3-cu124-vl-x86_64'
@@ -56,10 +67,27 @@ if a.npu_devices:
     indices = a.npu_devices.split(',')
     if not all(x.isascii() and x.isdigit() for x in indices) or len(set(indices)) != len(indices):
         p.error('provide distinct numeric Ascend card IDs')
+    # Atlas A3 / 910C uses dual-die packaging where physical/logic device IDs
+    # may not match NPU card slot IDs. Resolve via `npu-smi info -m` when available.
+    chip_map = {}
+    try:
+        mapping = subprocess.check_output(['npu-smi', 'info', '-m'], text=True)
+        for line in mapping.splitlines():
+            parts = line.split()
+            if len(parts) >= 4 and parts[0].isdigit() and parts[1].isdigit() and parts[2].isdigit():
+                npu_id, chip_id, logic_id = parts[0], parts[1], parts[2]
+                chip_name = ' '.join(parts[3:])
+                chip_map[logic_id] = (npu_id, chip_id, chip_name)
+                chip_map.setdefault(npu_id, (npu_id, chip_id, chip_name))
+    except Exception:
+        pass
     for index in indices:
-        board = subprocess.check_output(['npu-smi', 'info', '-t', 'board', '-i', index, '-c', '0'], text=True)
-        if not re.search(r'^\s*Chip Name\s*:\s*910B\w*\b', board, re.M | re.I):
-            raise RuntimeError('the ARM64 trainer requires Ascend 910B, check card ' + index)
+        npu_id, chip_id, mapped_name = chip_map.get(index, (index, '0', ''))
+        if re.search(r'(?:Ascend\s*)?(910B|910C|910_93)\w*\b', mapped_name, re.I):
+            continue
+        board = subprocess.check_output(['npu-smi', 'info', '-t', 'board', '-i', npu_id, '-c', chip_id], text=True)
+        if not re.search(r'^\s*Chip Name\s*:\s*(?:Ascend\s*)?(910B|910C|910_93)\w*\b', board, re.M | re.I):
+            raise RuntimeError('the ARM64 trainer requires Ascend 910B/910C, check card ' + index)
     code = f'''
 import ctypes
 import llamafactory

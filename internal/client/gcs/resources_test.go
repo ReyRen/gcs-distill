@@ -72,11 +72,17 @@ func TestGPUSelectionUsesPhysicalProcessesAndSchedulerReservations(t *testing.T)
 	enabled = []int{5}
 	selection[0].XPUIndices = []int{5}
 	if err := validate(true); err != nil {
-		t.Fatalf("idle Ascend card not selectable by physical ID: %v", err)
+		t.Fatalf("idle Ascend 910B card not selectable by physical ID: %v", err)
+	}
+	for _, chip := range []string{"910C", "Ascend 910C", "Ascend 910_9391"} {
+		node.Devices[0].Name = chip
+		if err := validate(true); err != nil {
+			t.Fatalf("idle Ascend 910C card %q not selectable: %v", chip, err)
+		}
 	}
 	node.Devices[0].Name = "Ascend 910A"
 	if err := validate(true); err == nil {
-		t.Fatal("a device outside the 910B trainer profile was accepted")
+		t.Fatal("a device outside the 910B/910C trainer profile was accepted")
 	}
 	node.Devices[0].Name = "910B"
 	target.Workers = []string{"other"}
